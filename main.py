@@ -30,6 +30,7 @@ from models import (
     Tecnologia,
     TipoAdquisicion,
     TipoAlimentacion,
+    TipoDocumento,
     TipoMantenimiento,
     Usuario,
 )
@@ -302,6 +303,7 @@ async def subir_archivo(
 @app.get("/api/catalogos")
 def obtener_todos_los_catalogos(db: Session = Depends(get_db)):
     try:
+        _asegurar_identificacion_opcional()
         sedes = db.query(Sede).order_by(Sede.Nombre_Sede).all()
         laboratorios = (
             db.query(Laboratorio)
@@ -339,6 +341,10 @@ def obtener_todos_los_catalogos(db: Session = Depends(get_db)):
                     "detalle": x.Descripcion,
                 }
                 for x in db.query(TipoMantenimiento).order_by(TipoMantenimiento.Id_TMantenimiento).all()
+            ],
+            "tipos_documento": [
+                {"id": x.Id_TDocumento, "descripcion": x.Tipo}
+                for x in db.query(TipoDocumento).order_by(TipoDocumento.Id_TDocumento).all()
             ],
             "proveedores": [
                 {
@@ -464,6 +470,7 @@ CATALOGO_MAP = {
     "fuentes_alimentacion": (TipoAlimentacion, "Id_Alimentacion", "Tipo"),
     "tecnologias": (Tecnologia, "Id_Tecnologia", "Tipo"),
     "tipos_mantenimiento": (TipoMantenimiento, "Id_TMantenimiento", "Tipo_Mantenimiento"),
+    "tipos_documento": (TipoDocumento, "Id_TDocumento", "Tipo"),
 }
 
 
@@ -541,6 +548,46 @@ def _asegurar_identificacion_opcional():
                         )
                 except Exception:
                     pass
+
+            if "cantidad" not in cols:
+                try:
+                    with engine.begin() as conn:
+                        conn.execute(
+                            text(
+                                f"ALTER TABLE `{t_eq}` ADD COLUMN `Cantidad` INT(11) NOT NULL DEFAULT 1"
+                            )
+                        )
+                except Exception:
+                    pass
+
+        if "datasheets" in tablas:
+            t_ds = tablas["datasheets"]
+            try:
+                with engine.begin() as conn:
+                    conn.execute(
+                        text(
+                            f"ALTER TABLE `{t_ds}` MODIFY `Ruta` VARCHAR(500) NOT NULL, MODIFY `Tipo` VARCHAR(100) DEFAULT 'pdf'"
+                        )
+                    )
+            except Exception:
+                pass
+
+        if "tipo_de_documento" not in tablas:
+            try:
+                with engine.begin() as conn:
+                    conn.execute(
+                        text(
+                            """
+                            CREATE TABLE IF NOT EXISTS `Tipo_de_documento` (
+                                `Id_TDocumento` INT(11) NOT NULL AUTO_INCREMENT,
+                                `Tipo` VARCHAR(100) NOT NULL,
+                                PRIMARY KEY (`Id_TDocumento`)
+                            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+                            """
+                        )
+                    )
+            except Exception:
+                pass
 
             # Quitar índices UNIQUE de Serie y U_Serie si existen en la BD
             try:
@@ -784,6 +831,7 @@ def serializar_equipo(eq: Equipo, componentes_equipo: Optional[list] = None) -> 
         "valor_adquisicion": valor_num if valor_num is not None else eq.Valor_Adquisicion,
         "valor_adquisicion_texto": eq.Valor_Adquisicion,
         "responsable_equipo": eq.Responsable_Equipo,
+        "cantidad": eq.Cantidad if eq.Cantidad is not None else 1,
         "id_laboratorio": eq.Id_Laboratorio,
         "nombre_laboratorio": eq.laboratorio.Nombre_Laboratorio if eq.laboratorio else None,
         "id_sede": eq.laboratorio.Id_Sede if eq.laboratorio else None,
@@ -838,8 +886,17 @@ def serializar_equipo(eq: Equipo, componentes_equipo: Optional[list] = None) -> 
             {
                 "id_documento": d.Id_Datasheet,
                 "nombre_archivo": d.Nombre_Archivo,
-                "nombre_tipo": f"Datasheet ({(d.Tipo or 'PDF').upper()})",
+                "nombre_tipo": (
+                    d.Tipo.strip()
+                    if d.Tipo and d.Tipo.strip().lower() not in ("pdf", "link")
+                    else (
+                        "Link de Interés"
+                        if (d.Ruta or "").strip().lower().startswith(("http://", "https://"))
+                        else "Datasheet"
+                    )
+                ),
                 "tipo": d.Tipo or "pdf",
+                "es_link": (d.Ruta or "").strip().lower().startswith(("http://", "https://")),
                 "fecha": d.Fecha.isoformat() if d.Fecha else None,
                 "ruta_archivo_pdf": normalizar_ruta_publica(d.Ruta),
             }
@@ -914,6 +971,7 @@ def listar_equipos(
     db: Session = Depends(get_db),
 ):
     try:
+        _asegurar_identificacion_opcional()
         query = db.query(Equipo).options(
             joinedload(Equipo.laboratorio).joinedload(Laboratorio.sede),
             joinedload(Equipo.adquisicion),
@@ -1015,6 +1073,7 @@ def registrar_equipo(payload: EquipoCreate, db: Session = Depends(get_db)):
             Responsable_Equipo=(
                 payload.responsable_equipo.strip() if payload.responsable_equipo else None
             ),
+            Cantidad=max(1, int(payload.cantidad)) if payload.cantidad is not None else 1,
         )
         db.add(nuevo_equipo)
         db.flush()
@@ -1044,18 +1103,21 @@ def registrar_equipo(payload: EquipoCreate, db: Session = Depends(get_db)):
             )
 
         for doc in payload.documentos or []:
-            if doc.ruta_archivo_pdf:
+            ruta_doc = (doc.ruta_archivo_pdf or "").strip()
+            if ruta_doc:
+                es_url = ruta_doc.lower().startswith(("http://", "https://"))
                 nombre_arch = (
-                    doc.nombre_archivo
-                    or doc.ruta_archivo_pdf.split("/")[-1]
-                    or "Datasheet.pdf"
+                    (doc.nombre_archivo or "").strip()
+                    or (ruta_doc if es_url else ruta_doc.split("/")[-1])
+                    or ("Link de Interés" if es_url else "Datasheet.pdf")
                 )
+                tipo_doc = (doc.tipo or ("Link de Interés" if es_url else "Datasheet")).strip()[:100]
                 db.add(
                     Datasheet(
                         Id_Equipos=nuevo_equipo.Id_Equipos,
-                        Nombre_Archivo=nombre_arch,
-                        Ruta=doc.ruta_archivo_pdf,
-                        Tipo=doc.tipo or "pdf",
+                        Nombre_Archivo=nombre_arch[:255],
+                        Ruta=ruta_doc[:500],
+                        Tipo=tipo_doc,
                         Fecha=datetime.now(),
                     )
                 )
@@ -1183,6 +1245,8 @@ def actualizar_equipo(id_equipo: int, payload: EquipoCreate, db: Session = Depen
         eq.Responsable_Equipo = (
             payload.responsable_equipo.strip() if payload.responsable_equipo else None
         )
+        if payload.cantidad is not None:
+            eq.Cantidad = max(1, int(payload.cantidad))
 
         if payload.especificaciones is not None:
             esp_in = payload.especificaciones
@@ -1264,22 +1328,34 @@ def eliminar_imagen_equipo(id_imagen: int, db: Session = Depends(get_db)):
 def agregar_documento_equipo(
     id_equipo: int, payload: DocumentoEquipoBase, db: Session = Depends(get_db)
 ):
+    _asegurar_identificacion_opcional()
+    ruta_doc = (payload.ruta_archivo_pdf or "").strip()
+    if not ruta_doc:
+        raise HTTPException(status_code=400, detail="La ruta o enlace del documento es obligatoria.")
+    es_url = ruta_doc.lower().startswith(("http://", "https://"))
     nombre_arch = (
-        payload.nombre_archivo
-        or payload.ruta_archivo_pdf.split("/")[-1]
-        or "Datasheet.pdf"
+        (payload.nombre_archivo or "").strip()
+        or (ruta_doc if es_url else ruta_doc.split("/")[-1])
+        or ("Link de Interés" if es_url else "Datasheet.pdf")
     )
+    tipo_doc = (payload.tipo or ("Link de Interés" if es_url else "Datasheet")).strip()[:100]
     doc = Datasheet(
         Id_Equipos=id_equipo,
-        Nombre_Archivo=nombre_arch,
-        Ruta=payload.ruta_archivo_pdf,
-        Tipo=payload.tipo or "pdf",
+        Nombre_Archivo=nombre_arch[:255],
+        Ruta=ruta_doc[:500],
+        Tipo=tipo_doc,
         Fecha=datetime.now(),
     )
     db.add(doc)
     db.commit()
     db.refresh(doc)
-    return {"id_documento": doc.Id_Datasheet, "ruta_archivo_pdf": normalizar_ruta_publica(doc.Ruta)}
+    return {
+        "id_documento": doc.Id_Datasheet,
+        "nombre_archivo": doc.Nombre_Archivo,
+        "tipo": doc.Tipo,
+        "es_link": es_url,
+        "ruta_archivo_pdf": normalizar_ruta_publica(doc.Ruta),
+    }
 
 
 @app.post("/api/equipos/{id_equipo}/imagenes")

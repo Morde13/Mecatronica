@@ -82,6 +82,13 @@ class TipoMantenimiento(Base):
     Descripcion = Column(String(255), nullable=True)
 
 
+class TipoDocumento(Base):
+    __tablename__ = "Tipo_de_documento"
+
+    Id_TDocumento = Column(Integer, primary_key=True, autoincrement=True)
+    Tipo = Column(String(100), nullable=False)
+
+
 # =======================================================
 # TABLA PRINCIPAL DE EQUIPOS (MECATRÓNICA)
 # =======================================================
@@ -108,6 +115,7 @@ class Equipo(Base):
     Lab_Serie = Column(String(100), nullable=False, unique=True)
     Valor_Adquisicion = Column(String(100), nullable=True)
     Responsable_Equipo = Column(String(150), nullable=True)
+    Cantidad = Column(Integer, nullable=False, default=1, server_default="1")
 
     laboratorio = relationship("Laboratorio", back_populates="equipos")
     proveedor = relationship("Proveedor")
@@ -196,8 +204,8 @@ class Datasheet(Base):
     Id_Datasheet = Column(Integer, primary_key=True, autoincrement=True)
     Id_Equipos = Column(Integer, ForeignKey("Equipos.Id_Equipos", ondelete="CASCADE"), nullable=False)
     Nombre_Archivo = Column(String(255), nullable=False)
-    Ruta = Column(String(255), nullable=False)
-    Tipo = Column(String(50), default="pdf")
+    Ruta = Column(String(500), nullable=False)
+    Tipo = Column(String(100), default="pdf")
     Fecha = Column(DateTime, default=datetime.now)
 
     equipo = relationship("Equipo", back_populates="datasheets")

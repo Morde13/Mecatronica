@@ -31,8 +31,8 @@ CREATE TABLE `Datasheets` (
   `Id_Datasheet` int(11) NOT NULL,
   `Id_Equipos` int(11) NOT NULL,
   `Nombre_Archivo` varchar(255) NOT NULL,
-  `Ruta` varchar(255) NOT NULL,
-  `Tipo` varchar(50) DEFAULT 'pdf',
+  `Ruta` varchar(500) NOT NULL,
+  `Tipo` varchar(100) DEFAULT 'pdf',
   `Fecha` timestamp NULL DEFAULT current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
@@ -99,7 +99,8 @@ CREATE TABLE `Equipos` (
   `U_Serie` varchar(100) NOT NULL,
   `Lab_Serie` varchar(100) NOT NULL,
   `Valor_Adquisicion` varchar(100) DEFAULT NULL,
-  `Responsable_Equipo` varchar(150) DEFAULT NULL
+  `Responsable_Equipo` varchar(150) DEFAULT NULL,
+  `Cantidad` int(11) NOT NULL DEFAULT 1
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
@@ -328,6 +329,18 @@ CREATE TABLE `Tipo_de_alimentacion` (
 INSERT INTO `Tipo_de_alimentacion` (`Id_Alimentacion`, `Tipo`) VALUES
 (1, 'Electricidad '),
 (2, 'Aire');
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `Tipo_de_documento`
+--
+
+CREATE TABLE `Tipo_de_documento` (
+  `Id_TDocumento` int(11) NOT NULL AUTO_INCREMENT,
+  `Tipo` varchar(100) NOT NULL,
+  PRIMARY KEY (`Id_TDocumento`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- --------------------------------------------------------
 

@@ -7,6 +7,7 @@ const CATALOGOS_SIMPLES = [
   { key: 'fuentes_alimentacion', label: 'Tipo de Alimentación (Tipo_de_alimentacion)' },
   { key: 'tecnologias', label: 'Tecnología (Tecnologia)' },
   { key: 'tipos_mantenimiento', label: 'Tipos de Mantenimiento (Tipo_de_mantenimiento)' },
+  { key: 'tipos_documento', label: 'Tipos de Documento o Link (Tipo_de_documento)' },
 ];
 
 export default function CatalogosModal({
@@ -114,7 +115,7 @@ export default function CatalogosModal({
     setCatValor('');
     await onRefresh();
     if (initialConfig?.onCreated && focusType === 'catalogo') {
-      initialConfig.onCreated(creado.id);
+      initialConfig.onCreated(creado.id, creado.descripcion);
     }
     notify('Opción agregada correctamente');
   };
@@ -169,7 +170,7 @@ export default function CatalogosModal({
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0D261A]/40 backdrop-blur-xs p-4"
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-[#0D261A]/40 backdrop-blur-xs p-4"
     >
       <div
         onClick={(e) => e.stopPropagation()}

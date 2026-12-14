@@ -5,6 +5,9 @@ import {
   Trash2,
   Upload,
   FileText,
+  Link2,
+  ExternalLink,
+  CheckCircle2,
   Image as ImageIcon,
   Cpu,
   Layers,
@@ -22,6 +25,7 @@ const INITIAL_FORM = {
   serie_equipo: '',
   serie_laboratorio: '',
   estado: 'Disponible',
+  cantidad: '1',
   fecha_ingreso: new Date().toISOString().slice(0, 10),
   valor_adquisicion: '',
   responsable_equipo: '',
@@ -56,6 +60,8 @@ export default function RegistroEquipoView({
   const [esp, setEsp] = useState(INITIAL_ESP);
   const [componentes, setComponentes] = useState([]);
   const [documentos, setDocumentos] = useState([]);
+  const [tipoDocActual, setTipoDocActual] = useState('');
+  const [linkDocActual, setLinkDocActual] = useState('');
   const [imagenes, setImagenes] = useState([]);
   const [equipoImportadoId, setEquipoImportadoId] = useState('');
   const [importarModalOpen, setImportarModalOpen] = useState(false);
@@ -121,6 +127,7 @@ export default function RegistroEquipoView({
       serie_equipo: '',
       serie_laboratorio: '',
       estado: eq.estado || 'Disponible',
+      cantidad: eq.cantidad != null ? String(eq.cantidad) : '1',
       fecha_ingreso: eq.fecha_ingreso || new Date().toISOString().slice(0, 10),
       valor_adquisicion: eq.valor_adquisicion != null ? String(eq.valor_adquisicion) : '',
       responsable_equipo: eq.responsable_equipo || '',
@@ -158,7 +165,7 @@ export default function RegistroEquipoView({
         nombre_archivo:
           d.nombre_archivo || (d.ruta_archivo_pdf || '').split('/').pop() || 'Datasheet.pdf',
         ruta_archivo_pdf: d.ruta_archivo_pdf,
-        tipo: d.tipo || 'pdf',
+        tipo: d.nombre_tipo || d.tipo || 'Datasheet',
       }))
     );
 
@@ -183,16 +190,17 @@ export default function RegistroEquipoView({
     if (files.length === 0) return;
     setSubiendoArchivo(true);
     try {
+      const tipoSeleccionado = tipoDocActual || 'Datasheet';
       const nuevosDocs = [];
       for (const file of files) {
         const res = await api.subirArchivo('datasheets', file, {
-          tipo_documento: 'Datasheet',
+          tipo_documento: tipoSeleccionado,
           nombre_equipo: form.nombre_equipo || 'Equipo',
         });
         nuevosDocs.push({
           nombre_archivo: res.nombre_archivo || file.name,
           ruta_archivo_pdf: res.ruta,
-          tipo: res.tipo || 'pdf',
+          tipo: tipoSeleccionado,
         });
       }
       setDocumentos((prev) => [...prev, ...nuevosDocs]);
@@ -202,6 +210,28 @@ export default function RegistroEquipoView({
       setSubiendoArchivo(false);
       e.target.value = '';
     }
+  };
+
+  const handleAgregarLink = () => {
+    const raw = linkDocActual.trim();
+    if (!raw) return;
+    const urlFinal = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+    try {
+      new URL(urlFinal);
+    } catch {
+      alert('Por favor ingresa un enlace válido (ej: https://ejemplo.com/manual.pdf).');
+      return;
+    }
+    const tipoSeleccionado = tipoDocActual || 'Link de Interés';
+    setDocumentos((prev) => [
+      ...prev,
+      {
+        nombre_archivo: urlFinal,
+        ruta_archivo_pdf: urlFinal,
+        tipo: tipoSeleccionado,
+      },
+    ]);
+    setLinkDocActual('');
   };
 
   const handleUploadImagen = async (e) => {
@@ -247,6 +277,7 @@ export default function RegistroEquipoView({
         serie_universidad: form.serie_universidad.trim() || 'N/A',
         serie_laboratorio: form.serie_laboratorio.trim(),
         estado: form.estado || 'Disponible',
+        cantidad: Math.max(1, parseInt(form.cantidad, 10) || 1),
         fecha_ingreso: form.fecha_ingreso || null,
         valor_adquisicion:
           form.valor_adquisicion !== '' && form.valor_adquisicion !== null
@@ -560,6 +591,21 @@ export default function RegistroEquipoView({
             </select>
           </div>
 
+          {/* Cantidad */}
+          <div>
+            <label className={labelClass}>Cantidad *</label>
+            <input
+              type="number"
+              min="1"
+              step="1"
+              required
+              value={form.cantidad}
+              onChange={(e) => updateForm('cantidad', e.target.value)}
+              placeholder="1"
+              className={inputClass}
+            />
+          </div>
+
           {/* Fecha_Ingreso */}
           <div>
             <label className={labelClass}>Fecha de Ingreso *</label>
@@ -866,60 +912,149 @@ export default function RegistroEquipoView({
 
       {/* SECCIÓN 4: Datasheets e Imágenes */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Datasheets */}
+        {/* Manuales, Documentos y Links de Interés */}
         <div className="bg-white rounded-2xl border border-emerald-100/90 p-6 space-y-4 shadow-[0_2px_12px_rgba(20,40,29,0.03)]">
-          <div className="flex items-center justify-between gap-2.5">
-            <div className="flex items-center gap-2.5">
-              <FileText size={18} className="text-[#1B5E43]" />
-              <div>
-                <h2 className="text-base font-bold text-[#14281D]">
-                  4. Datasheets y Manuales
-                </h2>
-                <p className="text-xs text-[#6B8576]">
-                  Sube uno o varios archivos PDF asociados al equipo
-                </p>
-              </div>
+          <div className="flex items-center gap-2.5">
+            <FileText size={18} className="text-[#1B5E43]" />
+            <div>
+              <h2 className="text-base font-bold text-[#14281D]">
+                4. Manuales, Documentos y Links de Interés
+              </h2>
+              <p className="text-xs text-[#6B8576]">
+                Sube archivos PDF o pega enlaces externos clasificados por tipo
+              </p>
             </div>
-
-            <label className="cursor-pointer px-4 py-2.5 rounded-xl bg-[#1B5E43] text-white text-xs font-semibold hover:bg-[#144732] flex items-center justify-center gap-2 shrink-0">
-              <Upload size={15} />
-              {subiendoArchivo ? 'Subiendo...' : 'Subir PDF'}
-              <input
-                type="file"
-                accept=".pdf"
-                multiple
-                onChange={handleUploadDatasheet}
-                className="hidden"
-              />
-            </label>
           </div>
 
-          <div className="space-y-2">
-            {documentos.map((d, i) => (
-              <div
-                key={i}
-                className="px-3.5 py-2.5 rounded-xl bg-[#FAFDFB] border border-emerald-100 flex items-center justify-between text-xs gap-2"
-              >
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="px-2.5 py-0.5 rounded-full bg-[#E7F5ED] text-[#145338] font-bold shrink-0">
-                    PDF
-                  </span>
-                  <span className="font-semibold text-[#14281D] truncate">
-                    {d.nombre_archivo}
-                  </span>
-                </div>
+          <div className="space-y-2.5">
+            <div className="flex flex-col sm:flex-row gap-2">
+              <div className="flex gap-1.5 flex-1 min-w-0">
+                <select
+                  value={tipoDocActual}
+                  onChange={(e) => setTipoDocActual(e.target.value)}
+                  className={`${inputClass} flex-1 min-w-0`}
+                >
+                  <option value="">-- Tipo de documento o link --</option>
+                  {(catalogos.tipos_documento || []).map((t) => (
+                    <option key={t.id} value={t.descripcion}>
+                      {t.descripcion}
+                    </option>
+                  ))}
+                </select>
                 <button
                   type="button"
-                  onClick={() => setDocumentos((prev) => prev.filter((_, idx) => idx !== i))}
-                  className="text-emerald-800 hover:underline shrink-0 font-semibold"
+                  title="Agregar nuevo Tipo de Documento o Link"
+                  onClick={() =>
+                    onOpenCatalogos({
+                      tab: 'parametricas',
+                      focus: 'catalogo',
+                      catKey: 'tipos_documento',
+                      title: 'Agregar Tipo de Documento o Link',
+                      onCreated: (_id, descripcion) => {
+                        if (descripcion) setTipoDocActual(descripcion);
+                      },
+                    })
+                  }
+                  className={addBtnClass}
                 >
-                  Quitar
+                  <Plus size={16} />
                 </button>
               </div>
-            ))}
-            {documentos.length === 0 && (
+              <label className="cursor-pointer px-4 py-2.5 rounded-xl bg-[#1B5E43] text-white text-xs font-semibold hover:bg-[#144732] flex items-center justify-center gap-2 shrink-0">
+                <Upload size={15} />
+                {subiendoArchivo ? 'Subiendo...' : 'Subir PDF'}
+                <input
+                  type="file"
+                  accept=".pdf"
+                  multiple
+                  onChange={handleUploadDatasheet}
+                  className="hidden"
+                />
+              </label>
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                type="url"
+                value={linkDocActual}
+                onChange={(e) => setLinkDocActual(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleAgregarLink();
+                  }
+                }}
+                placeholder="O pegar link de interés (https://...)"
+                className={`${inputClass} flex-1`}
+              />
+              <button
+                type="button"
+                onClick={handleAgregarLink}
+                className="px-4 py-2.5 rounded-xl bg-[#EEF6F1] border border-emerald-200 text-[#1B5E43] text-xs font-semibold hover:bg-[#1B5E43] hover:text-white transition-colors flex items-center justify-center gap-1.5 shrink-0"
+              >
+                <Link2 size={15} />
+                Agregar Link
+              </button>
+            </div>
+          </div>
+
+          <div className="pt-2 border-t border-emerald-100 space-y-3">
+            {documentos.length > 0 ? (
+              Object.entries(
+                documentos.reduce((acc, doc, idx) => {
+                  const esUrl = /^https?:\/\//i.test(doc.ruta_archivo_pdf || '');
+                  const grupo =
+                    doc.tipo && !['pdf', 'link'].includes(doc.tipo.toLowerCase())
+                      ? doc.tipo
+                      : esUrl
+                      ? 'Link de Interés'
+                      : 'Datasheet';
+                  if (!acc[grupo]) acc[grupo] = [];
+                  acc[grupo].push({ ...doc, _idx: idx, _esUrl: esUrl });
+                  return acc;
+                }, {})
+              ).map(([grupo, items]) => (
+                <div key={grupo} className="space-y-1.5">
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-[#1B5E43] flex items-center gap-1.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#1B5E43]" />
+                    {grupo}
+                  </p>
+                  {items.map((d) => (
+                    <div
+                      key={d._idx}
+                      className="px-3.5 py-2.5 rounded-xl bg-[#FAFDFB] border border-emerald-100 flex items-center justify-between text-xs gap-2"
+                    >
+                      <a
+                        href={d.ruta_archivo_pdf}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="font-semibold text-[#14281D] flex items-center gap-2 flex-1 min-w-0 hover:text-[#1B5E43]"
+                      >
+                        {d._esUrl ? (
+                          <Link2 size={14} className="text-emerald-700 shrink-0" />
+                        ) : (
+                          <CheckCircle2 size={14} className="text-emerald-700 shrink-0" />
+                        )}
+                        <span className="truncate">{d.nombre_archivo}</span>
+                        <ExternalLink size={13} className="text-emerald-700 shrink-0 ml-auto" />
+                      </a>
+                      <button
+                        type="button"
+                        title="Quitar"
+                        onClick={() =>
+                          setDocumentos((prev) => prev.filter((_, idx) => idx !== d._idx))
+                        }
+                        className="p-1 rounded-lg text-[#6B8576] hover:bg-emerald-50 hover:text-[#14281D] shrink-0"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ))
+            ) : (
               <p className="text-xs text-[#6B8576]">
-                Aún no se han adjuntado datasheets PDF para este equipo.
+                Aún no se han adjuntado manuales, datasheets PDF o links para este equipo.
               </p>
             )}
           </div>

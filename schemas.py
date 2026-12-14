@@ -81,6 +81,7 @@ class EquipoCreate(BaseModel):
     observaciones: Optional[str] = None
     valor_adquisicion: Optional[Union[str, float, Decimal]] = None
     responsable_equipo: Optional[str] = None
+    cantidad: Optional[int] = 1
 
     id_laboratorio: Optional[int] = None
     id_proveedor: Optional[int] = None
